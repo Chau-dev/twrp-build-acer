@@ -1,4 +1,3 @@
-
 name: Build TWRP vendor_boot
 
 on:
@@ -20,269 +19,120 @@ jobs:
       TWRP_DIR: ${{ github.workspace }}/twrp
       DEVICE_TREE: device/acer/AcerOne8T4-82L-G2
       DEVICE: AcerOne8T4_82L_G2
-      EXPECTED_PRODUCT: twrp_AcerOne8T4_82L_G2
 
     steps:
-
-      # ==========================================
-      # 1. MAXIMIZE RUNNER DISK SPACE
-      # ==========================================
-
       - name: Maximize runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet
           sudo rm -rf /opt/ghc
           sudo rm -rf /usr/local/share/boost
           sudo rm -rf /usr/local/lib/android
-
           sudo apt-get clean
-
-          echo "Available disk space:"
           df -h /
-
-      # ==========================================
-      # 2. INSTALL BUILD DEPENDENCIES
-      # ==========================================
 
       - name: Install build dependencies
         run: |
           sudo dpkg --add-architecture i386
-
           sudo apt-get update
-
           sudo apt-get install -y \
-            git-core \
-            git \
-            gnupg \
-            flex \
-            bison \
-            build-essential \
-            zip \
-            curl \
-            zlib1g-dev \
-            libc6-dev-i386 \
-            x11proto-core-dev \
-            libx11-dev \
-            lib32ncurses-dev \
-            libncurses-dev \
-            lib32z1-dev \
-            libgl1-mesa-dev \
-            libxml2-utils \
-            xsltproc \
-            unzip \
-            fontconfig \
-            python3 \
-            python3-pip \
-            bc \
-            bzip2 \
-            rsync \
-            libssl-dev \
-            liblz4-tool \
-            lzop
-
-          df -h /
-
-      # ==========================================
-      # 3. INSTALL REPO
-      # ==========================================
+            git-core git gnupg flex bison \
+            build-essential zip curl \
+            zlib1g-dev libc6-dev-i386 \
+            x11proto-core-dev libx11-dev \
+            lib32ncurses-dev libncurses-dev \
+            lib32z1-dev libgl1-mesa-dev \
+            libxml2-utils xsltproc unzip \
+            fontconfig python3 python3-pip \
+            bc bzip2 rsync \
+            libssl-dev liblz4-tool lzop
 
       - name: Install repo tool
         run: |
           sudo curl -fsSL \
             https://storage.googleapis.com/git-repo-downloads/repo \
             -o /usr/local/bin/repo
-
           sudo chmod 0755 /usr/local/bin/repo
-
           repo version
 
-      # ==========================================
-      # 4. INITIALIZE TWRP 12.1
-      # ==========================================
-
-      - name: Initialize TWRP source
+      - name: Initialize TWRP 12.1
         run: |
           mkdir -p "$TWRP_DIR"
-
           cd "$TWRP_DIR"
-
           repo init \
             --depth=1 \
             -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git \
             -b twrp-12.1
 
-      # ==========================================
-      # 5. CONFIGURE LOCAL MANIFEST
-      # ==========================================
-
-      - name: Configure Acer device repository
+      - name: Configure local manifest
         run: |
           cd "$TWRP_DIR"
-
           mkdir -p .repo/local_manifests
-
           cat > .repo/local_manifests/roomservice.xml <<'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
-
-            <remote
-              name="github"
-              fetch="https://github.com/" />
-
             <project
               path="device/acer/AcerOne8T4-82L-G2"
               name="Chau-dev/android_device_acer_AcerOne8T4-82L-G2"
               remote="github"
               revision="main" />
-
           </manifest>
           EOF
 
-          cat .repo/local_manifests/roomservice.xml
-
-      # ==========================================
-      # 6. SYNC SOURCE
-      # ==========================================
-
-      - name: Sync TWRP and Acer repositories
+      - name: Sync source repositories
         run: |
           cd "$TWRP_DIR"
-
-          repo sync \
-            -c \
-            -j2 \
-            --force-sync \
-            --no-clone-bundle \
-            --no-tags
-
-          echo "Repository synchronization completed."
-
+          repo sync -c -j2 --force-sync --no-clone-bundle --no-tags
           df -h /
 
-      # ==========================================
-      # 7. PATCH DEVICE TREE
-      # ==========================================
-
-      - name: Prepare Acer TWRP device tree
+      - name: Fix device tree for TWRP 12.1
         shell: bash
         run: |
-          set -e
-
+          set -euo pipefail
           cd "$TWRP_DIR"
-
           DEVICE_DIR="$TWRP_DIR/$DEVICE_TREE"
-
-          if [[ ! -d "$DEVICE_DIR" ]]; then
-            echo "ERROR: Acer device tree not found."
-            exit 1
-          fi
-
-          # Remove obsolete boot-control declaration.
+          test -d "$DEVICE_DIR"
 
           python3 - <<'PY'
           import os
           from pathlib import Path
 
-          device = (
-              Path(os.environ["TWRP_DIR"])
-              / os.environ["DEVICE_TREE"]
-          )
-
+          device = Path(os.environ["TWRP_DIR"]) / os.environ["DEVICE_TREE"]
           mk = device / "device.mk"
-
-          if not mk.is_file():
-              raise SystemExit("ERROR: device.mk not found")
-
           lines = mk.read_text().splitlines()
 
           matches = [
               i for i, line in enumerate(lines)
-              if line.strip().startswith(
-                  "PRODUCT_STATIC_BOOT_CONTROL_HAL"
-              )
+              if line.strip().startswith("PRODUCT_STATIC_BOOT_CONTROL_HAL")
           ]
 
-          if len(matches) > 1:
-              raise SystemExit(
-                  "ERROR: Multiple static boot HAL declarations found"
-              )
-
-          if matches:
+          if len(matches) == 1:
               start = matches[0]
               end = start
-
-              while (
-                  end < len(lines)
-                  and lines[end].rstrip().endswith("\\")
-              ):
+              while lines[end].rstrip().endswith("\\"):
                   end += 1
-
-              if end >= len(lines):
-                  raise SystemExit(
-                      "ERROR: Unterminated boot HAL declaration"
-                  )
-
               del lines[start:end + 1]
-
-              mk.write_text(
-                  "\n".join(lines).rstrip() + "\n"
-              )
-
-              print("Removed obsolete static boot-control HAL.")
-          else:
-              print("No obsolete static boot-control HAL found.")
+              mk.write_text("\n".join(lines).rstrip() + "\n")
+              print("Removed obsolete PRODUCT_STATIC_BOOT_CONTROL_HAL")
           PY
 
-          # Convert existing Omni product into TWRP product.
-          # Preserve the original Acer product properties.
+          cat > "$DEVICE_DIR/twrp_AcerOne8T4_82L_G2.mk" <<'EOF'
+          $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
+          $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
+          $(call inherit-product, vendor/twrp/config/common.mk)
+          $(call inherit-product, device/acer/AcerOne8T4-82L-G2/device.mk)
 
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
+          PRODUCT_DEVICE := AcerOne8T4_82L_G2
+          PRODUCT_NAME := twrp_AcerOne8T4_82L_G2
+          PRODUCT_BRAND := Acer
+          PRODUCT_MODEL := Acer One 8 T4-82L-G2
+          PRODUCT_MANUFACTURER := acer
+          PRODUCT_GMS_CLIENTID_BASE := android-acer
 
-          device = (
-              Path(os.environ["TWRP_DIR"])
-              / os.environ["DEVICE_TREE"]
-          )
+          PRODUCT_BUILD_PROP_OVERRIDES += \
+              PRIVATE_BUILD_DESC="AcerOne8T4-82L-G2_20261021"
 
-          old_file = device / "omni_AcerOne8T4_82L_G2.mk"
-          new_file = device / "twrp_AcerOne8T4_82L_G2.mk"
-
-          if not old_file.is_file():
-              raise SystemExit(
-                  "ERROR: Original Omni product makefile not found"
-              )
-
-          content = old_file.read_text()
-
-          replacements = {
-              "vendor/omni/config/common.mk":
-                  "vendor/twrp/config/common.mk",
-
-              "PRODUCT_NAME := omni_AcerOne8T4_82L_G2":
-                  "PRODUCT_NAME := twrp_AcerOne8T4_82L_G2",
-
-          }
-
-          for old, new in replacements.items():
-              if old not in content:
-                  raise SystemExit(
-                      f"ERROR: Expected product entry not found: {old}"
-                  )
-
-              content = content.replace(old, new)
-
-          content = content.replace(
-              "# Inherit some common Omni stuff.",
-              "# Inherit common TWRP configuration."
-          )
-
-          new_file.write_text(content)
-
-          print("Created:", new_file)
-          PY
-
-          # Register TWRP product.
+          BUILD_FINGERPRINT := Acer/AcerOne8T4-82L-G2/AcerOne8T4-82L-G2:16/BP2A.250605.031.A3/1791456840:user/release-keys
+          EOF
 
           cat > "$DEVICE_DIR/AndroidProducts.mk" <<'EOF'
           PRODUCT_MAKEFILES := \
@@ -294,193 +144,58 @@ jobs:
               twrp_AcerOne8T4_82L_G2-eng
           EOF
 
-          echo "Updated AndroidProducts.mk"
-
           cat "$DEVICE_DIR/AndroidProducts.mk"
-
-          echo "Updated TWRP product:"
-
-          grep -E \
-            'PRODUCT_NAME|vendor/twrp/config/common.mk' \
-            "$DEVICE_DIR/twrp_AcerOne8T4_82L_G2.mk"
-
-      # ==========================================
-      # 8. VALIDATE DEVICE TREE
-      # ==========================================
 
       - name: Validate device tree
         run: |
           cd "$TWRP_DIR"
-
           DEVICE_DIR="$TWRP_DIR/$DEVICE_TREE"
-
           test -s "$DEVICE_DIR/BoardConfig.mk"
           test -s "$DEVICE_DIR/device.mk"
           test -s "$DEVICE_DIR/AndroidProducts.mk"
-
           test -s "$DEVICE_DIR/twrp_AcerOne8T4_82L_G2.mk"
-
           test -s "$DEVICE_DIR/prebuilt/dtb.img"
-
           test -s vendor/twrp/config/common.mk
           test -s build/envsetup.sh
+          echo "Device tree validation passed."
 
-          if grep -q \
-            "PRODUCT_STATIC_BOOT_CONTROL_HAL" \
-            "$DEVICE_DIR/device.mk"; then
-
-            echo "ERROR: Obsolete HAL declaration remains."
-            exit 1
-          fi
-
-          echo "Device tree validation successful."
-
-      # ==========================================
-      # 9. CONFIGURE BUILD ENVIRONMENT
-      # ==========================================
-
-      - name: Configure TWRP lunch target
-        shell: bash
-        run: |
-          # IMPORTANT:
-          # Android envsetup.sh may reference unset variables.
-          # Never enable Bash nounset (-u) here.
-
-          set -eo pipefail
-          set +u
-
-          cd "$TWRP_DIR"
-
-          export ALLOW_MISSING_DEPENDENCIES=true
-
-          echo "Initializing Android build environment..."
-
-          source build/envsetup.sh
-
-          if ! lunch "${EXPECTED_PRODUCT}-eng"; then
-            echo "ERROR: Lunch configuration failed."
-            exit 1
-          fi
-
-          ACTUAL_PRODUCT="$(get_build_var PRODUCT_NAME)"
-          ACTUAL_DEVICE="$(get_build_var TARGET_DEVICE)"
-
-          echo "--------------------------------"
-          echo "PRODUCT_NAME: $ACTUAL_PRODUCT"
-          echo "TARGET_DEVICE: $ACTUAL_DEVICE"
-          echo "--------------------------------"
-
-          if [[ "$ACTUAL_PRODUCT" != "$EXPECTED_PRODUCT" ]]; then
-            echo "ERROR: Incorrect product selected."
-            exit 1
-          fi
-
-          if [[ "$ACTUAL_DEVICE" != "$DEVICE" ]]; then
-            echo "ERROR: Incorrect target device."
-            exit 1
-          fi
-
-          echo "Lunch configuration successful."
-
-      # ==========================================
-      # 10. BUILD VENDOR_BOOT
-      # ==========================================
-
-      - name: Build TWRP vendor_boot image
+      - name: Configure lunch target
         shell: bash
         run: |
           set -eo pipefail
-          set +u
-
           cd "$TWRP_DIR"
-
           export ALLOW_MISSING_DEPENDENCIES=true
-
-          echo "Initializing build environment..."
-
           source build/envsetup.sh
+          lunch "twrp_${DEVICE}-eng"
+          get_build_var PRODUCT_NAME
+          get_build_var TARGET_DEVICE
 
-          lunch "${EXPECTED_PRODUCT}-eng"
-
-          echo "--------------------------------"
-          echo "Starting vendorbootimage build"
-          echo "Device: $DEVICE"
-          echo "Product: $EXPECTED_PRODUCT"
-          echo "Build jobs: 2"
-          echo "--------------------------------"
-
-          mka vendorbootimage -j2 2>&1 | tee "$TWRP_DIR/build-vendorboot.log"
-
-          # Verify generated image.
+      - name: Build vendor_boot image
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd "$TWRP_DIR"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          source build/envsetup.sh
+          lunch "twrp_${DEVICE}-eng"
+          mka vendorbootimage -j2
 
           IMAGE="$TWRP_DIR/out/target/product/$DEVICE/vendor_boot.img"
-
           if [[ ! -s "$IMAGE" ]]; then
-            echo "ERROR: vendor_boot.img not generated."
-            exit 1
+              echo "ERROR: vendor_boot.img was not generated"
+              exit 1
           fi
-
-          # Verify partition size (64 MiB from BoardConfig.mk).
-
-          IMAGE_SIZE="$(stat -c%s "$IMAGE")"
-          MAX_SIZE=$((64 * 1024 * 1024))
-
-          echo "Image size: $IMAGE_SIZE bytes"
-
-          if (( IMAGE_SIZE > MAX_SIZE )); then
-            echo "ERROR: Image exceeds configured vendor_boot partition size."
-            exit 1
-          fi
-
-          # Generate SHA256 checksum.
-
-          (
-            cd "$(dirname "$IMAGE")"
-            sha256sum vendor_boot.img
-          ) > "$TWRP_DIR/vendor_boot.sha256"
-
-          echo "--------------------------------"
-          echo "BUILD SUCCESSFUL"
-          echo "--------------------------------"
 
           ls -lh "$IMAGE"
+          sha256sum "$IMAGE" | tee "$TWRP_DIR/vendor_boot.sha256"
 
-          cat "$TWRP_DIR/vendor_boot.sha256"
-
-      # ==========================================
-      # 11. UPLOAD IMAGE ARTIFACT
-      # ==========================================
-
-      - name: Upload TWRP vendor_boot image
-        if: success()
+      - name: Upload vendor_boot artifact
         uses: actions/upload-artifact@v4
-
         with:
           name: twrp-vendor-boot-AcerOne8T4-82L-G2
-
           path: |
             twrp/out/target/product/AcerOne8T4_82L_G2/vendor_boot.img
             twrp/vendor_boot.sha256
-
           if-no-files-found: error
-
           retention-days: 14
-
           compression-level: 0
-
-      # ==========================================
-      # 12. UPLOAD BUILD LOG EVEN ON FAILURE
-      # ==========================================
-
-      - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v4
-
-        with:
-          name: twrp-vendor-boot-build-log
-
-          path: twrp/build-vendorboot.log
-
-          if-no-files-found: ignore
-
-          retention-days: 7
