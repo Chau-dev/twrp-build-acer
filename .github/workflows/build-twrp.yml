@@ -40,11 +40,11 @@ jobs:
           cd ~/twrp
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
-          lunch omni_AcerOne8T4-82L-G2-eng
+          lunch omni_AcerOne8T4_82L_G2-eng
           mka vendorbootimage
 
       - name: Upload vendor_boot.img artifact
         uses: actions/upload-artifact@v4
         with:
           name: twrp-vendor-boot-AcerOne8T4-82L-G2
-          path: ~/twrp/out/target/product/AcerOne8T4-82L-G2/vendor_boot.img
+          path: ~/twrp/out/target/product/AcerOne8T4_82L_G2/vendor_boot.img
