@@ -17,7 +17,7 @@ jobs:
 
     env:
       TWRP_DIR: ${{ github.workspace }}/twrp
-      DEVICE_TREE: device/acer/AcerOne8T4-82L-G2
+      DEVICE_TREE: device/acer/AcerOne8T4_82L_G2
       DEVICE: AcerOne8T4_82L_G2
 
     steps:
@@ -71,7 +71,7 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <manifest>
             <project
-              path="device/acer/AcerOne8T4-82L-G2"
+              path="device/acer/AcerOne8T4_82L_G2"
               name="Chau-dev/android_device_acer_AcerOne8T4-82L-G2"
               remote="github"
               revision="main" />
@@ -91,6 +91,12 @@ jobs:
           cd "$TWRP_DIR"
           DEVICE_DIR="$TWRP_DIR/$DEVICE_TREE"
           test -d "$DEVICE_DIR"
+
+          # Align internal folder/device paths with underscore TARGET_DEVICE
+          sed -i 's/AcerOne8T4-82L-G2/AcerOne8T4_82L_G2/g' \
+            "$DEVICE_DIR/BoardConfig.mk" \
+            "$DEVICE_DIR/device.mk" \
+            "$DEVICE_DIR/Android.mk"
 
           python3 - <<'PY'
           import os
@@ -119,7 +125,7 @@ jobs:
           $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
           $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
           $(call inherit-product, vendor/twrp/config/common.mk)
-          $(call inherit-product, device/acer/AcerOne8T4-82L-G2/device.mk)
+          $(call inherit-product, device/acer/AcerOne8T4_82L_G2/device.mk)
 
           PRODUCT_DEVICE := AcerOne8T4_82L_G2
           PRODUCT_NAME := twrp_AcerOne8T4_82L_G2
