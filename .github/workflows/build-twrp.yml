@@ -98,6 +98,12 @@ jobs:
             "$DEVICE_DIR/device.mk" \
             "$DEVICE_DIR/Android.mk"
 
+          # Ensure vendor_boot v4 flags are explicit in BoardConfig.mk
+          grep -q "BOARD_BOOT_HEADER_VERSION" "$DEVICE_DIR/BoardConfig.mk" || \
+            echo "BOARD_BOOT_HEADER_VERSION := 4" >> "$DEVICE_DIR/BoardConfig.mk"
+          grep -q "BOARD_MKBOOTIMG_ARGS" "$DEVICE_DIR/BoardConfig.mk" || \
+            echo "BOARD_MKBOOTIMG_ARGS += --header_version 4" >> "$DEVICE_DIR/BoardConfig.mk"
+
           python3 - <<'PY'
           import os
           from pathlib import Path
@@ -133,6 +139,7 @@ jobs:
           PRODUCT_MODEL := Acer One 8 T4-82L-G2
           PRODUCT_MANUFACTURER := acer
           PRODUCT_GMS_CLIENTID_BASE := android-acer
+          PRODUCT_BUILD_VENDOR_BOOT_IMAGE := true
 
           PRODUCT_BUILD_PROP_OVERRIDES += \
               PRIVATE_BUILD_DESC="AcerOne8T4-82L-G2_20261021"
